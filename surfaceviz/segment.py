@@ -80,7 +80,8 @@ class Segmenter:
 
     def _load_yolo(self):
         if self._yolo is None:
-            from ultralytics import YOLO
+            from ultralytics import YOLO, settings
+            settings.update({"sync": False})  # no usage analytics: customer photos stay local
             YOLO_WEIGHTS.parent.mkdir(parents=True, exist_ok=True)
             # ultralytics downloads to the given path the first time, then reuses it
             self._yolo = YOLO(str(YOLO_WEIGHTS))
