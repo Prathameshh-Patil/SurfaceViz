@@ -1,0 +1,598 @@
+[
+  {
+    "room": "duncan",
+    "target": "floor",
+    "swatch": "checker",
+    "timings_s": {
+      "segment": 3.555,
+      "geometry": 0.2,
+      "blend": 0.093,
+      "total": 3.848
+    },
+    "coverage": 0.1289,
+    "detections": [
+      [
+        "chair",
+        0.882
+      ],
+      [
+        "chair",
+        0.693
+      ],
+      [
+        "chair",
+        0.669
+      ],
+      [
+        "chair",
+        0.58
+      ],
+      [
+        "couch",
+        0.456
+      ],
+      [
+        "couch",
+        0.393
+      ],
+      [
+        "book",
+        0.327
+      ],
+      [
+        "book",
+        0.32
+      ],
+      [
+        "chair",
+        0.315
+      ],
+      [
+        "book",
+        0.251
+      ]
+    ]
+  },
+  {
+    "room": "duncan",
+    "target": "floor",
+    "swatch": "grey_tiles",
+    "timings_s": {
+      "segment": 0.082,
+      "geometry": 0.12,
+      "blend": 0.053,
+      "total": 0.255
+    },
+    "coverage": 0.1289,
+    "detections": [
+      [
+        "chair",
+        0.882
+      ],
+      [
+        "chair",
+        0.693
+      ],
+      [
+        "chair",
+        0.669
+      ],
+      [
+        "chair",
+        0.58
+      ],
+      [
+        "couch",
+        0.456
+      ],
+      [
+        "couch",
+        0.393
+      ],
+      [
+        "book",
+        0.327
+      ],
+      [
+        "book",
+        0.32
+      ],
+      [
+        "chair",
+        0.315
+      ],
+      [
+        "book",
+        0.251
+      ]
+    ]
+  },
+  {
+    "room": "duncan",
+    "target": "floor",
+    "swatch": "marble",
+    "timings_s": {
+      "segment": 0.069,
+      "geometry": 0.115,
+      "blend": 0.05,
+      "total": 0.234
+    },
+    "coverage": 0.1289,
+    "detections": [
+      [
+        "chair",
+        0.882
+      ],
+      [
+        "chair",
+        0.693
+      ],
+      [
+        "chair",
+        0.669
+      ],
+      [
+        "chair",
+        0.58
+      ],
+      [
+        "couch",
+        0.456
+      ],
+      [
+        "couch",
+        0.393
+      ],
+      [
+        "book",
+        0.327
+      ],
+      [
+        "book",
+        0.32
+      ],
+      [
+        "chair",
+        0.315
+      ],
+      [
+        "book",
+        0.251
+      ]
+    ]
+  },
+  {
+    "room": "duncan",
+    "target": "floor",
+    "swatch": "oak_planks",
+    "timings_s": {
+      "segment": 0.075,
+      "geometry": 0.116,
+      "blend": 0.05,
+      "total": 0.241
+    },
+    "coverage": 0.1289,
+    "detections": [
+      [
+        "chair",
+        0.882
+      ],
+      [
+        "chair",
+        0.693
+      ],
+      [
+        "chair",
+        0.669
+      ],
+      [
+        "chair",
+        0.58
+      ],
+      [
+        "couch",
+        0.456
+      ],
+      [
+        "couch",
+        0.393
+      ],
+      [
+        "book",
+        0.327
+      ],
+      [
+        "book",
+        0.32
+      ],
+      [
+        "chair",
+        0.315
+      ],
+      [
+        "book",
+        0.251
+      ]
+    ]
+  },
+  {
+    "room": "empty_cord",
+    "target": "floor",
+    "swatch": "checker",
+    "timings_s": {
+      "segment": 0.073,
+      "geometry": 0.121,
+      "blend": 0.051,
+      "total": 0.245
+    },
+    "coverage": 0.2132,
+    "detections": [
+      [
+        "refrigerator",
+        0.399
+      ]
+    ]
+  },
+  {
+    "room": "empty_cord",
+    "target": "floor",
+    "swatch": "grey_tiles",
+    "timings_s": {
+      "segment": 0.063,
+      "geometry": 0.124,
+      "blend": 0.05,
+      "total": 0.237
+    },
+    "coverage": 0.2132,
+    "detections": [
+      [
+        "refrigerator",
+        0.399
+      ]
+    ]
+  },
+  {
+    "room": "empty_cord",
+    "target": "floor",
+    "swatch": "marble",
+    "timings_s": {
+      "segment": 0.065,
+      "geometry": 0.118,
+      "blend": 0.05,
+      "total": 0.233
+    },
+    "coverage": 0.2132,
+    "detections": [
+      [
+        "refrigerator",
+        0.399
+      ]
+    ]
+  },
+  {
+    "room": "empty_cord",
+    "target": "floor",
+    "swatch": "oak_planks",
+    "timings_s": {
+      "segment": 0.068,
+      "geometry": 0.118,
+      "blend": 0.05,
+      "total": 0.236
+    },
+    "coverage": 0.2132,
+    "detections": [
+      [
+        "refrigerator",
+        0.399
+      ]
+    ]
+  },
+  {
+    "room": "empty_corner",
+    "target": "floor",
+    "swatch": "checker",
+    "timings_s": {
+      "segment": 0.065,
+      "geometry": 0.118,
+      "blend": 0.05,
+      "total": 0.233
+    },
+    "coverage": 0.2557,
+    "detections": []
+  },
+  {
+    "room": "empty_corner",
+    "target": "floor",
+    "swatch": "grey_tiles",
+    "timings_s": {
+      "segment": 0.057,
+      "geometry": 0.127,
+      "blend": 0.05,
+      "total": 0.234
+    },
+    "coverage": 0.2557,
+    "detections": []
+  },
+  {
+    "room": "empty_corner",
+    "target": "floor",
+    "swatch": "marble",
+    "timings_s": {
+      "segment": 0.064,
+      "geometry": 0.122,
+      "blend": 0.05,
+      "total": 0.236
+    },
+    "coverage": 0.2557,
+    "detections": []
+  },
+  {
+    "room": "empty_corner",
+    "target": "floor",
+    "swatch": "oak_planks",
+    "timings_s": {
+      "segment": 0.064,
+      "geometry": 0.13,
+      "blend": 0.051,
+      "total": 0.245
+    },
+    "coverage": 0.2557,
+    "detections": []
+  },
+  {
+    "room": "kitchen_sustainable",
+    "target": "floor",
+    "swatch": "checker",
+    "timings_s": {
+      "segment": 0.143,
+      "geometry": 0.11,
+      "blend": 0.047,
+      "total": 0.3
+    },
+    "coverage": 0.0976,
+    "detections": [
+      [
+        "chair",
+        0.721
+      ],
+      [
+        "dining table",
+        0.678
+      ],
+      [
+        "chair",
+        0.599
+      ],
+      [
+        "chair",
+        0.411
+      ],
+      [
+        "chair",
+        0.407
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_sustainable",
+    "target": "floor",
+    "swatch": "grey_tiles",
+    "timings_s": {
+      "segment": 0.066,
+      "geometry": 0.105,
+      "blend": 0.045,
+      "total": 0.216
+    },
+    "coverage": 0.0976,
+    "detections": [
+      [
+        "chair",
+        0.721
+      ],
+      [
+        "dining table",
+        0.678
+      ],
+      [
+        "chair",
+        0.599
+      ],
+      [
+        "chair",
+        0.411
+      ],
+      [
+        "chair",
+        0.407
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_sustainable",
+    "target": "floor",
+    "swatch": "marble",
+    "timings_s": {
+      "segment": 0.07,
+      "geometry": 0.107,
+      "blend": 0.045,
+      "total": 0.222
+    },
+    "coverage": 0.0976,
+    "detections": [
+      [
+        "chair",
+        0.721
+      ],
+      [
+        "dining table",
+        0.678
+      ],
+      [
+        "chair",
+        0.599
+      ],
+      [
+        "chair",
+        0.411
+      ],
+      [
+        "chair",
+        0.407
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_sustainable",
+    "target": "floor",
+    "swatch": "oak_planks",
+    "timings_s": {
+      "segment": 0.06,
+      "geometry": 0.106,
+      "blend": 0.045,
+      "total": 0.211
+    },
+    "coverage": 0.0976,
+    "detections": [
+      [
+        "chair",
+        0.721
+      ],
+      [
+        "dining table",
+        0.678
+      ],
+      [
+        "chair",
+        0.599
+      ],
+      [
+        "chair",
+        0.411
+      ],
+      [
+        "chair",
+        0.407
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_wood",
+    "target": "floor",
+    "swatch": "checker",
+    "timings_s": {
+      "segment": 0.069,
+      "geometry": 0.115,
+      "blend": 0.046,
+      "total": 0.23
+    },
+    "coverage": 0.1049,
+    "detections": [
+      [
+        "chair",
+        0.834
+      ],
+      [
+        "chair",
+        0.706
+      ],
+      [
+        "couch",
+        0.688
+      ],
+      [
+        "dining table",
+        0.59
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_wood",
+    "target": "floor",
+    "swatch": "grey_tiles",
+    "timings_s": {
+      "segment": 0.066,
+      "geometry": 0.107,
+      "blend": 0.044,
+      "total": 0.217
+    },
+    "coverage": 0.1049,
+    "detections": [
+      [
+        "chair",
+        0.834
+      ],
+      [
+        "chair",
+        0.706
+      ],
+      [
+        "couch",
+        0.688
+      ],
+      [
+        "dining table",
+        0.59
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_wood",
+    "target": "floor",
+    "swatch": "marble",
+    "timings_s": {
+      "segment": 0.059,
+      "geometry": 0.105,
+      "blend": 0.045,
+      "total": 0.209
+    },
+    "coverage": 0.1049,
+    "detections": [
+      [
+        "chair",
+        0.834
+      ],
+      [
+        "chair",
+        0.706
+      ],
+      [
+        "couch",
+        0.688
+      ],
+      [
+        "dining table",
+        0.59
+      ]
+    ]
+  },
+  {
+    "room": "kitchen_wood",
+    "target": "floor",
+    "swatch": "oak_planks",
+    "timings_s": {
+      "segment": 0.061,
+      "geometry": 0.107,
+      "blend": 0.051,
+      "total": 0.219
+    },
+    "coverage": 0.1049,
+    "detections": [
+      [
+        "chair",
+        0.834
+      ],
+      [
+        "chair",
+        0.706
+      ],
+      [
+        "couch",
+        0.688
+      ],
+      [
+        "dining table",
+        0.59
+      ]
+    ]
+  }
+]

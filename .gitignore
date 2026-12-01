@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+models/*.pt
+outputs/cli/
+ComfyUI/
+.DS_Store
