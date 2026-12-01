@@ -6,3 +6,4 @@ models/*.pt
 outputs/cli/
 ComfyUI/
 .DS_Store
+.playwright-mcp/
