@@ -65,7 +65,7 @@ def main():
                             "timings_s": res.timings, "coverage": round(res.coverage, 4),
                             "detections": res.detections})
                 print(f"{stem}: {res.timings}")
-    (out / "demo_log.json").write_text(json.dumps(log, indent=2))
+    (out / f"demo_log_{a.mode}.json").write_text(json.dumps(log, indent=2))
     print(f"wrote {len(log)} results to {out}")
 
 

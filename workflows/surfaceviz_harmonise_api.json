@@ -1,0 +1,83 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "sd-v1-5-inpainting.fp16.safetensors"},
+    "_meta": {"title": "CHECKPOINT"}
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "example.png"},
+    "_meta": {"title": "ROOM_IMAGE"}
+  },
+  "3": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "example.png"},
+    "_meta": {"title": "FLOOR_MASK_IMAGE"}
+  },
+  "4": {
+    "class_type": "ImageToMask",
+    "inputs": {"image": ["3", 0], "channel": "red"},
+    "_meta": {"title": "FLOOR_MASK"}
+  },
+  "5": {
+    "class_type": "GrowFeatherMaskMSI",
+    "inputs": {"mask": ["4", 0], "grow_px": 6, "feather_px": 8},
+    "_meta": {"title": "GROW_FEATHER"}
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "photo of a room interior, realistic floor, natural lighting, soft contact shadows, high quality, sharp", "clip": ["1", 1]},
+    "_meta": {"title": "POSITIVE"}
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "blurry, distorted, cartoon, painting, text, watermark, low quality, deformed", "clip": ["1", 1]},
+    "_meta": {"title": "NEGATIVE"}
+  },
+  "8": {
+    "class_type": "DepthAnythingV2Preprocessor",
+    "inputs": {"image": ["2", 0], "ckpt_name": "depth_anything_v2_vits.pth", "resolution": 512},
+    "_meta": {"title": "DEPTH"}
+  },
+  "9": {
+    "class_type": "ControlNetLoader",
+    "inputs": {"control_net_name": "control_v11f1p_sd15_depth_fp16.safetensors"},
+    "_meta": {"title": "CONTROLNET"}
+  },
+  "10": {
+    "class_type": "ControlNetApplyAdvanced",
+    "inputs": {
+      "positive": ["6", 0], "negative": ["7", 0], "control_net": ["9", 0], "image": ["8", 0],
+      "strength": 0.8, "start_percent": 0.0, "end_percent": 1.0, "vae": ["1", 2]
+    },
+    "_meta": {"title": "CONTROLNET_APPLY"}
+  },
+  "11": {
+    "class_type": "InpaintModelConditioning",
+    "inputs": {
+      "positive": ["10", 0], "negative": ["10", 1], "vae": ["1", 2],
+      "pixels": ["2", 0], "mask": ["5", 0], "noise_mask": true
+    },
+    "_meta": {"title": "INPAINT_COND"}
+  },
+  "12": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["1", 0], "seed": 42, "steps": 20, "cfg": 6.0,
+      "sampler_name": "dpmpp_2m", "scheduler": "karras",
+      "positive": ["11", 0], "negative": ["11", 1], "latent_image": ["11", 2],
+      "denoise": 0.35
+    },
+    "_meta": {"title": "SAMPLER"}
+  },
+  "13": {
+    "class_type": "VAEDecode",
+    "inputs": {"samples": ["12", 0], "vae": ["1", 2]},
+    "_meta": {"title": "DECODE"}
+  },
+  "14": {
+    "class_type": "SaveImage",
+    "inputs": {"images": ["13", 0], "filename_prefix": "surfaceviz/harmonise"},
+    "_meta": {"title": "OUTPUT"}
+  }
+}
