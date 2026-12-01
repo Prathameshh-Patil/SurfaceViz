@@ -67,4 +67,5 @@ with gr.Blocks(title="SurfaceViz") as demo:
                     shading], [out_before, out_after, out_info])
 
 if __name__ == "__main__":
-    demo.launch(server_name="127.0.0.1", server_port=int(os.environ.get("PORT", 7860)))
+    demo.launch(server_name=os.environ.get("GRADIO_SERVER_NAME", "127.0.0.1"),
+                server_port=int(os.environ.get("GRADIO_SERVER_PORT", os.environ.get("PORT", 7860))))

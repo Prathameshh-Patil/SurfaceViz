@@ -1,9 +1,0 @@
-Traceback (most recent call last):
-  File "/Users/prathameshpatil/SURFACEVIZ/app.py", line 70, in <module>
-    demo.launch(server_name="127.0.0.1", server_port=int(os.environ.get("PORT", 7860)))
-  File "/Users/prathameshpatil/SURFACEVIZ/.venv/lib/python3.12/site-packages/gradio/blocks.py", line 3424, in launch
-    ) = http_server.start_server(
-        ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/Users/prathameshpatil/SURFACEVIZ/.venv/lib/python3.12/site-packages/gradio/http_server.py", line 193, in start_server
-    raise OSError(message)
-OSError: Cannot find empty port in range: 7860-7860. You can specify a different port by setting the GRADIO_SERVER_PORT environment variable or passing the `server_port` parameter to `launch()`.

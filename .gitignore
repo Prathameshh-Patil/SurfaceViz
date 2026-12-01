@@ -7,3 +7,4 @@ outputs/cli/
 ComfyUI/
 .DS_Store
 .playwright-mcp/
+outputs/*.log
