@@ -42,26 +42,35 @@
     return toImageData(img, s < 1 ? Math.floor(w0 * s) : w0, s < 1 ? Math.floor(h0 * s) : h0);
   };
 
-  // ---------------------------------------------------------------- step 1: SegFormer floor mask
-  async function surfaceMask(rgba, w, h) {
+  // ---------------------------------------------------------------- step 1: SegFormer surface mask
+  async function segLogits(rgba, w, h) {
     const S = labels.segformer.size, mean = labels.segformer.mean, std = labels.segformer.std;
     const small = toImageData(rgbaToCanvas(rgba, w, h), S, S).data;
     const x = new Float32Array(3 * S * S);
     for (let i = 0; i < S * S; i++)
       for (let c = 0; c < 3; c++) x[c * S * S + i] = (small[i * 4 + c] / 255 - mean[c]) / std[c];
     const out = await segSess.run({ pixel_values: new ort.Tensor("float32", x, [1, 3, S, S]) });
-    const L = out.logits.data, [, C, lh, lw] = out.logits.dims, n = lh * lw;
-    const floor = new Set(labels.segformer.floor_ids);
-    const margin = new Float32Array(n);             // best floor logit - best non-floor logit
+    const [, C, lh, lw] = out.logits.dims;
+    return { L: out.logits.data, C, lh, lw };
+  }
+  // pixels whose best class is in `ids`: upsample (best in-set logit - best other logit)
+  function classMask(seg, ids, w, h) {
+    const { L, C, lh, lw } = seg, n = lh * lw, set = new Set(ids), margin = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      let bf = -Infinity, bo = -Infinity;
-      for (let c = 0; c < C; c++) { const v = L[c * n + i]; if (floor.has(c)) { if (v > bf) bf = v; } else if (v > bo) bo = v; }
-      margin[i] = bf - bo;
+      let bi = -Infinity, bo = -Infinity;
+      for (let c = 0; c < C; c++) { const v = L[c * n + i]; if (set.has(c)) { if (v > bi) bi = v; } else if (v > bo) bo = v; }
+      margin[i] = bi - bo;
     }
     const up = resizeBilinear(margin, lw, lh, w, h); // align_corners=False, like F.interpolate
     const m = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) m[i] = up[i] > 0 ? 1 : 0;
     return m;
+  }
+  function labelAt(seg, fx, fy) {                   // argmax class at a point (fractions 0..1)
+    const { L, C, lh, lw } = seg, n = lh * lw;
+    const i = Math.min(lh - 1, Math.floor(fy * lh)) * lw + Math.min(lw - 1, Math.floor(fx * lw));
+    let best = 0; for (let c = 1; c < C; c++) if (L[c * n + i] > L[best * n + i]) best = c;
+    return best;
   }
 
   function rgbaToCanvas(rgba, w, h) {
@@ -84,7 +93,7 @@
   }
 
   // ---------------------------------------------------------------- step 2: YOLOv8-seg occluders
-  async function occluderMask(rgba, w, h) {
+  async function yoloRaw(rgba, w, h) {
     const Y = labels.yolo, S = Y.imgsz;
     // letterbox exactly like ultralytics: keep aspect, pad with grey 114, centre
     const r = Math.min(S / h, S / w), nw = Math.round(w * r), nh = Math.round(h * r);
@@ -96,9 +105,12 @@
     const px = g.getImageData(0, 0, S, S).data, x = new Float32Array(3 * S * S);
     for (let i = 0; i < S * S; i++) for (let k = 0; k < 3; k++) x[k * S * S + i] = px[i * 4 + k] / 255;
     const out = await yoloSess.run({ images: new ort.Tensor("float32", x, [1, 3, S, S]) });
-    const o0 = out.output0.data, A = out.output0.dims[2], NC = Y.num_classes;
-    const protos = out.output1.data, [, NM, ph, pw] = out.output1.dims;
-    const wanted = new Set(Y.occluder_ids);
+    return { o0: out.output0.data, A: out.output0.dims[2], protos: out.output1.data, pdims: out.output1.dims, r, left, top };
+  }
+  function occluderMask(raw, w, h, wantedIds) {
+    const Y = labels.yolo, S = Y.imgsz, NC = Y.num_classes;
+    const { o0, A, protos, r, left, top } = raw, [, NM, ph, pw] = raw.pdims;
+    const wanted = new Set(wantedIds);
 
     // candidates: best class per anchor (multi_label=False), conf > 0.25, then class-aware NMS
     const cands = [];
@@ -133,7 +145,7 @@
           if (sampleBilinear(ml, pw, ph, lx, ly) > 0) union[y * w + xx] = 1;
         }
       }
-      dets.push([Y.occluder_names[Y.occluder_ids.indexOf(d.cls)], Math.round(d.conf * 1000) / 1000]);
+      dets.push([Y.names[d.cls], Math.round(d.conf * 1000) / 1000]);
     }
     return { mask: union, dets };
   }
@@ -202,6 +214,26 @@
       if (n >= minArea) for (const p of pix) keep[p] = 1;
     }
     return keep;
+  }
+
+  // the 8-connected region containing pixel `idx` (or the nearest mask pixel if idx is outside)
+  function componentAt(m, w, h, idx) {
+    if (!m[idx]) {
+      const cx = idx % w, cy = (idx / w) | 0; let best = -1, bd = Infinity;
+      for (let i = 0; i < w * h; i++) if (m[i]) { const d = (i % w - cx) ** 2 + (((i / w) | 0) - cy) ** 2; if (d < bd) { bd = d; best = i; } }
+      if (best < 0) return new Uint8Array(w * h);
+      idx = best;
+    }
+    const out = new Uint8Array(w * h), stack = new Int32Array(w * h); let sp = 0;
+    stack[sp++] = idx; out[idx] = 1;
+    while (sp) {
+      const p = stack[--sp], py = (p / w) | 0, px = p - py * w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = py + dy, xx = px + dx; if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue;
+        const q = yy * w + xx; if (m[q] && !out[q]) { out[q] = 1; stack[sp++] = q; }
+      }
+    }
+    return out;
   }
 
   // clean_mask(open 5, close 15, min_area 0.2 %, grow 2) from segment.py
@@ -351,23 +383,59 @@
   }
 
   // ---------------------------------------------------------------- full fast pipeline
+  // model outputs for the last image, so picking a surface or changing the swatch doesn't re-run the models
+  const cache = { key: null, seg: null, yolo: null };
+
+  /* opts.picks = [{fx, fy}, …]: replace the surfaces under these points (fractions of width/height)
+     instead of the automatic floor; several clicks add up (a surface the model split into two labels). SegFormer sometimes labels a countertop "floor" (or the
+     other way round); the user's click decides which region is meant. */
   SV.run = async function (roomImg, swatchImg, opts = {}) {
-    const o = Object.assign({ tilePx: 220, rotation: 0, strength: 1.0, featherPx: 4, maxSide: 1024, useYolo: true }, opts);
+    const o = Object.assign({ tilePx: 220, rotation: 0, strength: 1.0, featherPx: 4, maxSide: 1024, useYolo: true,
+                              picks: null, cacheKey: null }, opts);
+    const picks = o.picks && o.picks.length ? o.picks : null;
     const T = {}, t0 = () => performance.now();
     let t = t0();
     const room = SV.limitSize(roomImg, o.maxSide), w = room.width, h = room.height, px = room.data;
     const sw = toImageData(swatchImg, swatchImg.naturalWidth || swatchImg.width, swatchImg.naturalHeight || swatchImg.height);
 
-    const raw = await surfaceMask(px, w, h);
-    const occ = o.useYolo ? await occluderMask(px, w, h) : { mask: new Uint8Array(w * h), dets: [] };
+    const key = o.cacheKey ? `${o.cacheKey}|${w}x${h}` : null;
+    if (!key || key !== cache.key) {
+      cache.seg = await segLogits(px, w, h);
+      cache.yolo = o.useYolo ? await yoloRaw(px, w, h) : null;
+      cache.key = key;
+    }
+    let occIds = labels.yolo.occluder_ids, surfaces = ["floor"];
+    if (picks) {
+      // a picked counter is often detected as "dining table"; don't subtract the surface itself
+      occIds = labels.yolo.any_surface_occluder_ids.filter(i => labels.yolo.names[i] !== "dining table");
+    }
+    const occ = cache.yolo ? occluderMask(cache.yolo, w, h, occIds) : { mask: new Uint8Array(w * h), dets: [] };
     const occD = occ.mask.some(v => v) ? dilate(occ.mask, w, h, squareKernel(5)) : occ.mask;
-    let mask = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) mask[i] = raw[i] && !occD[i] ? 1 : 0;
-    mask = cleanMask(mask, w, h, 2);
-    for (let i = 0; i < w * h; i++) if (occD[i]) mask[i] = 0;
+    const surfaceFor = ids => {
+      const raw = classMask(cache.seg, ids, w, h);
+      let m = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) m[i] = raw[i] && !occD[i] ? 1 : 0;
+      m = cleanMask(m, w, h, 2);
+      for (let i = 0; i < w * h; i++) if (occD[i]) m[i] = 0;
+      return m;
+    };
+    let mask;
+    if (!picks) mask = surfaceFor(labels.segformer.floor_ids);
+    else {
+      mask = new Uint8Array(w * h); surfaces = [];
+      const groups = [labels.segformer.floor_ids, labels.segformer.countertop_ids];
+      for (const pk of picks) {
+        const c = labelAt(cache.seg, pk.fx, pk.fy), ids = groups.find(g => g.includes(c)) || [c];
+        const pxi = Math.min(w - 1, Math.floor(pk.fx * w)), pyi = Math.min(h - 1, Math.floor(pk.fy * h));
+        if (occD[pyi * w + pxi]) throw new Error("That spot is an object, not a surface. Click the floor or counter itself.");
+        const comp = componentAt(surfaceFor(ids), w, h, pyi * w + pxi);
+        for (let i = 0; i < w * h; i++) if (comp[i]) mask[i] = 1;
+        const nm = labels.segformer.names[c]; if (!surfaces.includes(nm)) surfaces.push(nm);
+      }
+    }
     T.segment = (t0() - t) / 1000; t = t0();
 
     let coverage = 0; for (let i = 0; i < w * h; i++) coverage += mask[i]; coverage /= w * h;
-    if (!coverage) throw new Error("No floor found in this photo.");
+    if (!coverage) throw new Error(picks ? "No surface found at that spot." : "No floor found. Use \"Pick surface\" and click the surface to replace.");
     const alpha = feather(mask, w, h, o.featherPx);
     const quad = estimateFloorQuad(mask, w, h);
     const tex = renderFloorTexture(sw.data, sw.width, sw.height, quad, w, h, alpha, o.tilePx, o.rotation);
@@ -404,7 +472,7 @@
     }
     for (const k2 of Object.keys(T)) T[k2] = Math.round(T[k2] * 1000) / 1000;
     return { width: w, height: h, output: new ImageData(out, w, h), overlay: new ImageData(ov, w, h),
-             mask, occluders: occ.mask, detections: occ.dets, coverage, quad, timings: T };
+             mask, occluders: occ.mask, detections: occ.dets, coverage, quad, timings: T, surface: surfaces.join(" + "), picked: !!picks };
   };
 
   self.SurfaceVizWeb = SV;

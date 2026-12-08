@@ -39,18 +39,22 @@ def export_segformer(sample: np.ndarray):
             return self.m(pixel_values=pixel_values).logits
 
     x = proc(images=sample, return_tensors="pt")["pixel_values"]  # [1,3,512,512] normalised
+    # reference BEFORE exporting: the tracing exporter leaves the module in a state whose
+    # outputs no longer match (a check computed afterwards reported a false 69 % agreement)
+    with torch.no_grad():
+        ref = model(pixel_values=x).logits.numpy()
     path = OUT / "segformer_b0_ade.onnx"
     torch.onnx.export(Wrap(model), (x,), str(path), input_names=["pixel_values"],
                       output_names=["logits"], opset_version=17, dynamo=False)
-    with torch.no_grad():
-        ref = model(pixel_values=x).logits.numpy()
     got = ort.InferenceSession(str(path)).run(None, {"pixel_values": x.numpy()})[0]
     agree = float((ref.argmax(1) == got.argmax(1)).mean())
     print(f"segformer: {path.stat().st_size / 1e6:.1f} MB, max|diff|={np.abs(ref - got).max():.2e}, "
           f"argmax agreement={agree:.4%}")
     name_to_id = {v: int(k) for k, v in model.config.id2label.items()}
     info = {"mean": proc.image_mean, "std": proc.image_std, "size": 512,
-            "floor_ids": [name_to_id[n] for n in TARGET_LABELS["floor"]]}
+            "floor_ids": [name_to_id[n] for n in TARGET_LABELS["floor"]],
+            "countertop_ids": [name_to_id[n] for n in TARGET_LABELS["countertop"]],
+            "names": [model.config.id2label[i] for i in range(len(model.config.id2label))]}
     return info
 
 
@@ -69,7 +73,11 @@ def export_yolo(sample: np.ndarray):
     print(f"yolo: {dst.stat().st_size / 1e6:.1f} MB, outputs {list(zip(outs, shapes))}")
     names = yolo.names
     occ_ids = sorted(i for i, n in names.items() if n in set(OCCLUDERS["floor"]))
-    return {"occluder_ids": occ_ids, "occluder_names": [names[i] for i in occ_ids],
+    # for a user-picked surface we subtract both furniture and things that stand on counters
+    any_ids = sorted(i for i, n in names.items() if n in set(OCCLUDERS["floor"]) | set(OCCLUDERS["countertop"]))
+    return {"occluder_ids": occ_ids, "any_surface_occluder_ids": any_ids,
+            "names": [names[i] for i in range(len(names))],
+            "occluder_names": [names[i] for i in occ_ids],
             "num_classes": len(names), "imgsz": 640, "conf": 0.25, "iou": 0.7}
 
 

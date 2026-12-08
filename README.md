@@ -24,6 +24,9 @@ optional diffusion pass in ComfyUI makes the result look more photographic.
   identical to PyTorch on the test photos) and the fast pipeline is ported to JavaScript on ONNX
   Runtime Web. End to end it matches the Python output with **floor-mask IoU 0.90–0.999**,
   measured, not assumed ([docs/WEB_DEMO.md](docs/WEB_DEMO.md)).
+- **Honest about model failures.** ADE20K models label countertops as "floor" with high confidence,
+  so a threshold can't catch it. The demo lets the user click the surface to replace instead
+  ([details](docs/WEB_DEMO.md)).
 - **Measured and tested.** Per-stage timings, CIEDE2000 colour fidelity, and 23 pytest tests,
   including a mocked ComfyUI HTTP + WebSocket server.
 
@@ -122,7 +125,7 @@ http://127.0.0.1:8188 → Workflows → `surfaceviz_harmonise_ui.json`.
 - One flat floor plane, so patterns don't follow the walls in corner shots.
 - Thin objects such as cables get covered. Glossy floors are sometimes missed.
 - Tile size is in pixels, not centimetres.
-- Countertop mode is experimental: ADE20K labels countertops poorly.
+- Countertops are often labelled "floor" by the ADE20K model. The live demo's *Pick surface* works around it, and the Python countertop mode is experimental.
 - **Licences:** the SegFormer weights are NVIDIA's non-commercial licence, and YOLOv8 is AGPL-3.0.
   Both need replacing or licensing before any commercial use. The diffusion side (SD 1.5
   OpenRAIL-M, ControlNet, Depth Anything V2-Small Apache-2.0) was chosen to be commercial-friendly.

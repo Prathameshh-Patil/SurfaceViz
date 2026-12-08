@@ -48,6 +48,25 @@ the approximations add up.
 models are loaded (~43 MB download on first use). The Python version takes 0.27 s on the
 laptop's GPU (MPS).
 
+## "Pick surface": when the automatic floor is wrong
+
+A user tried a kitchen close-up with no floor in it, and the demo painted a random patch of the
+countertop. SegFormer-b0 (ADE20K) labels large pale horizontal surfaces as **"floor"** and puts
+its "counter" labels on cabinet fronts. On a test countertop photo it marked 11.7% of the image
+as floor with a mean probability of 0.78, which is *higher* than the real floor in `duncan`
+(0.63). The model is confidently wrong, so a confidence threshold can't catch it.
+
+The fix is to let the user point:
+- **Pick surface**, then click: the class under the click is used (floor and countertop classes
+  are grouped), and only the connected region containing the click is kept.
+- Clicks add up, because the model can split one counter into two labels ("floor" + "table").
+  **Reset** returns to the automatic floor.
+- In pick mode, objects that stand on counters are subtracted too. "Dining table" is *not*
+  subtracted, because YOLO detected the counter itself as a dining table.
+- Clicking an object gives a clear message, and a rejected click is dropped so it can't break
+  later runs.
+- Model outputs are cached per photo, so a pick takes ~0.7 s instead of re-running both models.
+
 ## Two deployment bugs found while testing the live site
 
 1. `ort.env.wasm.wasmPaths` was a relative path. `fetch()` accepts that, but the runtime

@@ -46,6 +46,7 @@
   .stage, .slider { max-width:min(100%, calc(72vh * 1.5)); margin-left:auto; margin-right:auto; display:block; }
   .stage { position:relative; border-radius:10px; overflow:hidden; background:var(--panel); border:1px solid var(--line);
            user-select:none; touch-action:none; }
+  .stage.picking, .stage.picking * { cursor:crosshair; }
   .stage img, .stage canvas { display:block; width:100%; height:auto; }
   .stage .after { position:absolute; inset:0; clip-path:inset(0 0 0 var(--pos,50%)); }
   .stage .after > * { width:100%; height:100%; object-fit:cover; }
@@ -80,7 +81,8 @@
 
   <!-- ===================================================== LIVE ===================================================== -->
   <h2 id="live">Try it</h2>
-  <p class="sub">Pick a sample room or use your own photo, choose a floor, press Visualise. The first run downloads ~43 MB of models.</p>
+  <p class="sub">Pick a sample room or use your own photo, choose a floor, press Visualise. If the wrong area is chosen (kitchen close-ups often are),
+    press <b>Pick surface</b> and click the surface you want. The first run downloads ~43 MB of models.</p>
 
   <section class="controls" aria-label="Live demo inputs">
     <div class="row" role="group" aria-label="Room"><span class="label">Room</span><span id="liveRooms" class="row"></span>
@@ -96,6 +98,8 @@
         <input type="range" id="lit" min="0" max="1.5" step="0.1" value="1"></label>
     </div>
     <div class="row"><button class="primary" id="go" type="button">Visualise</button>
+      <button class="opt txt" id="pick" type="button" aria-pressed="false" title="Then click the surface you want to replace">Pick surface</button>
+      <button class="opt txt" id="unpick" type="button" title="Back to the automatic floor">Reset</button>
       <span class="row" role="group" aria-label="View" id="liveView"></span>
       <span class="status" id="status" role="status" aria-live="polite"></span></div>
   </section>
@@ -159,7 +163,7 @@
 </main>
 
 <script src="web/vendor/ort/ort.wasm.min.js?v=1.31.1"></script>
-<script src="web/surfaceviz.js?v=4"></script>
+<script src="web/surfaceviz.js?v=7"></script>
 <script>
 (async function () {
   const data = await (await fetch("data.json")).json();
@@ -176,34 +180,40 @@
       el.appendChild(b);
     }
   }
-  function compare(stageId, sliderId) {
+  function compare(stageId, sliderId, onDown) {
     const stage = document.getElementById(stageId), slider = document.getElementById(sliderId);
     const setPos = p => { p = Math.max(0, Math.min(100, p)); stage.style.setProperty("--pos", p + "%"); slider.value = p; };
     slider.addEventListener("input", e => setPos(+e.target.value));
     let drag = false;
     const from = e => { const r = stage.getBoundingClientRect(); setPos((e.clientX - r.left) / r.width * 100); };
-    stage.addEventListener("pointerdown", e => { drag = true; stage.setPointerCapture(e.pointerId); from(e); });
+    stage.addEventListener("pointerdown", e => { if (onDown && onDown(e, stage)) return; drag = true; stage.setPointerCapture(e.pointerId); from(e); });
     stage.addEventListener("pointermove", e => { if (drag) from(e); });
     stage.addEventListener("pointerup", () => { drag = false; });
     setPos(50);
   }
 
   // ------------------------------------------------ live tool
-  const live = { room: "kitchen_wood", swatch: "oak_planks", roomImg: null, swatchImg: null, view: "result", res: null };
+  const live = { room: "kitchen_wood", swatch: "oak_planks", roomImg: null, swatchImg: null, view: "result", res: null,
+                 key: "room:kitchen_wood", picks: [], picking: false };
   const img = src => new Promise((ok, err) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => err(new Error("could not load " + src)); i.src = src; });
   const fileImg = f => img(URL.createObjectURL(f));
   const status = (t, err) => { const s = document.getElementById("status"); s.textContent = t; s.className = "status" + (err ? " err" : ""); };
 
   function buildLive() {
     group(document.getElementById("liveRooms"), data.rooms.map(r => [r, `<img src="img/${r}__before.jpg" alt="${nice(r)}">`]),
-      () => live.room, v => { live.room = v; live.roomImg = null; document.getElementById("roomFile").value = ""; buildLive(); showBefore(); });
+      () => live.room, v => { live.room = v; live.roomImg = null; live.key = "room:" + v; live.picks = []; document.getElementById("roomFile").value = ""; buildLive(); showBefore(); });
     group(document.getElementById("liveSwatches"), data.swatches.map(s => [s, `<img src="img/swatch__${s}.jpg" alt="">${nice(s)}`, "sw"]),
       () => live.swatch, v => { live.swatch = v; live.swatchImg = null; document.getElementById("swatchFile").value = ""; buildLive(); });
-    group(document.getElementById("liveView"), [["result", "Result", "txt"], ["mask", "Floor mask", "txt"]],
+    group(document.getElementById("liveView"), [["result", "Result", "txt"], ["mask", "Mask", "txt"]],
       () => live.view, v => { live.view = v; buildLive(); paintAfter(); });
   }
   async function roomSource() { return live.roomImg || img(`img/${live.room}__before.jpg`); }
   async function swatchSource() { return live.swatchImg || img(`web/swatches/${live.swatch}.png`); }
+  // keep the whole photo on screen: portrait images get narrower, not taller
+  function fitStage(stageId, sliderId, aspect) {
+    const mw = `min(100%, calc(72vh * ${aspect.toFixed(4)}))`;
+    document.getElementById(stageId).style.maxWidth = mw; document.getElementById(sliderId).style.maxWidth = mw;
+  }
   function draw(canvas, src, w, h) {
     canvas.width = w; canvas.height = h; const g = canvas.getContext("2d");
     if (src instanceof ImageData) g.putImageData(src, 0, 0); else g.drawImage(src, 0, 0, w, h);
@@ -212,6 +222,7 @@
     const r = await roomSource(), s = Math.min(1, 1024 / Math.max(r.naturalWidth, r.naturalHeight));
     const w = Math.floor(r.naturalWidth * s), h = Math.floor(r.naturalHeight * s);
     draw(document.getElementById("liveBefore"), r, w, h);
+    fitStage("liveStage", "liveSlider", w / h);
     const after = document.getElementById("liveAfter"); draw(after, r, w, h);
     live.res = null; document.getElementById("liveTagR").textContent = "press Visualise"; document.getElementById("liveStats").innerHTML = "";
   }
@@ -219,10 +230,12 @@
     if (!live.res) return;
     const r = live.res, c = document.getElementById("liveAfter");
     draw(c, live.view === "mask" ? r.overlay : r.output, r.width, r.height);
-    document.getElementById("liveTagR").textContent = live.view === "mask" ? "MASK: cyan floor, magenta furniture" : "AFTER";
+    document.getElementById("liveTagR").textContent = live.view === "mask" ? "MASK: cyan surface, magenta objects kept" : "AFTER";
   }
   document.getElementById("roomFile").addEventListener("change", async e => {
-    if (!e.target.files[0]) return; live.roomImg = await fileImg(e.target.files[0]); live.room = null; buildLive(); showBefore();
+    const f = e.target.files[0]; if (!f) return;
+    live.roomImg = await fileImg(f); live.room = null; live.picks = []; live.key = `upload:${f.name}:${f.size}:${f.lastModified}`;
+    buildLive(); showBefore();
   });
   document.getElementById("swatchFile").addEventListener("change", async e => {
     if (!e.target.files[0]) return; live.swatchImg = await fileImg(e.target.files[0]); live.swatch = null; buildLive();
@@ -230,7 +243,13 @@
   for (const [id, out, fmt] of [["tile", "tileOut", v => v + " px"], ["rot", "rotOut", v => v + "°"], ["lit", "litOut", v => (+v).toFixed(1)]])
     document.getElementById(id).addEventListener("input", e => { document.getElementById(out).textContent = fmt(e.target.value); });
 
-  document.getElementById("go").addEventListener("click", async () => {
+  function setPicking(on) {
+    live.picking = on;
+    document.getElementById("pick").setAttribute("aria-pressed", String(on));
+    document.getElementById("liveStage").classList.toggle("picking", on);
+    if (on) status("Click the surface you want to replace (floor, counter, …).");
+  }
+  async function visualise() {
     const btn = document.getElementById("go"); btn.disabled = true;
     try {
       await SurfaceVizWeb.load("web/", t => status(t));
@@ -238,19 +257,34 @@
       await new Promise(r => setTimeout(r, 30)); // let the status paint
       const res = await SurfaceVizWeb.run(await roomSource(), await swatchSource(), {
         tilePx: +document.getElementById("tile").value, rotation: +document.getElementById("rot").value,
-        strength: +document.getElementById("lit").value, maxSide: 1024 });
+        strength: +document.getElementById("lit").value, maxSide: 1024, picks: live.picks, cacheKey: live.key });
       live.res = res; paintAfter();
       const objs = res.detections.length ? [...new Set(res.detections.map(d => d[0]))].join(", ") : "none";
       document.getElementById("liveStats").innerHTML = [
         stat(res.timings.total.toFixed(2) + " s", "total in your browser"),
-        stat(res.timings.segment.toFixed(2) + " s", "segmentation (2 models)"),
-        stat((100 * res.coverage).toFixed(1) + "%", "of the image is floor"),
+        stat(res.surface, res.picked ? "surface you picked (model's label)" : "surface (automatic)"),
+        stat((100 * res.coverage).toFixed(1) + "%", "of the image replaced"),
         stat(res.detections.length, "objects kept in front: " + objs)].join("");
-      status("Done. Drag the divider to compare.");
-    } catch (e) { status(e.message || String(e), true); console.error(e); }
-    finally { btn.disabled = false; }
-  });
-  buildLive(); showBefore(); compare("liveStage", "liveSlider");
+      status(res.picked ? "Done. Pick surface again to add another area, or Reset for the automatic floor."
+                        : "Done. Wrong area? Press \"Pick surface\" and click the surface to replace.");
+    } catch (e) {
+      if (live.pendingPick) live.picks.pop();   // a rejected click must not poison later runs
+      status(e.message || String(e), true); console.error(e);
+    }
+    finally { btn.disabled = false; live.pendingPick = false; }
+  }
+  document.getElementById("go").addEventListener("click", visualise);
+  document.getElementById("pick").addEventListener("click", () => setPicking(!live.picking));
+  document.getElementById("unpick").addEventListener("click", () => { live.picks = []; setPicking(false); visualise(); });
+  function onStageDown(e, stage) {
+    if (!live.picking) return false;
+    const r = stage.getBoundingClientRect();
+    live.picks.push({ fx: Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width)),
+                      fy: Math.min(0.999, Math.max(0, (e.clientY - r.top) / r.height)) });
+    live.pendingPick = true; setPicking(false); visualise();
+    return true;
+  }
+  buildLive(); showBefore(); compare("liveStage", "liveSlider", onStageDown);
 
   // ------------------------------------------------ gallery
   const g = { room: "duncan", swatch: "oak_planks", mode: "harmonise" };
