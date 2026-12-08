@@ -1,6 +1,10 @@
 # SurfaceViz: room floor visualiser
 
 Upload a room photo and a product swatch, and see the room with that floor.
+
+**Live gallery:** https://huggingface.co/spaces/pri-shh/SurfaceViz: interactive before/after of
+40 real renders (5 rooms × 4 swatches × fast/harmonise). It's a static page with precomputed outputs,
+because Hugging Face now requires a paid plan to host Gradio apps. The live app runs locally (`python app.py`).
 Detailed explanation: [`docs/EXPLANATION.md`](docs/EXPLANATION.md).
 
 ![before/after](outputs/demo/kitchen_wood__floor__oak_planks__fast_compare.jpg)
@@ -81,6 +85,8 @@ To show the graph: open http://127.0.0.1:8188 → Workflows → `surfaceviz_harm
 | `python scripts/build_demo.py [--mode harmonise]` | before/after for every room × swatch in `outputs/demo/` |
 | `python scripts/evaluate.py` | timings, CIEDE2000 colour difference, coverage → `outputs/eval.md` |
 | `python scripts/api_to_ui.py IN_api.json OUT_ui.json` | API-format → canvas-format workflow |
+| `python scripts/make_static_showcase.py` | static before/after gallery → `deploy/hf_static/` (published as the HF Space) |
+| `scripts/make_hf_space.sh` | Gradio Space bundle (fast mode, CPU), needs HF PRO to host |
 | `pytest` | 23 tests (no models or GPU needed; ComfyUI is mocked) |
 
 ## Limitations (short version)

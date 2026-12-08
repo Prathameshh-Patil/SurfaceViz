@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SurfaceViz: before / after gallery</title>
+<meta name="description" content="Room floor visualiser: SegFormer + YOLOv8 floor masks, perspective swatch placement, lighting transfer, optional ComfyUI harmonisation.">
+<style>
+  :root {
+    --bg: #f6f4f0; --panel: #ffffff; --ink: #1d1b18; --muted: #6b665e; --line: #e2ddd4;
+    --accent: #9a5b22; --accent-ink: #ffffff; --chip: #efe9df;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151412; --panel: #1f1d1a; --ink: #f0ece5; --muted: #a39d93; --line: #34312c;
+            --accent: #d18a45; --accent-ink: #151412; --chip: #2a2723; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 20px; margin: 40px 0 12px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--muted); max-width: 70ch; }
+  .note { font-size: 14px; color: var(--muted); border-left: 3px solid var(--accent);
+          padding: 6px 12px; margin: 16px 0 24px; background: var(--panel); border-radius: 0 6px 6px 0; }
+  a { color: var(--accent); }
+  .controls { display: grid; gap: 14px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .label { font-size: 13px; color: var(--muted); width: 70px; flex: none; }
+  button.opt { border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+               border-radius: 8px; padding: 4px; cursor: pointer; font: inherit; font-size: 14px;
+               display: inline-flex; align-items: center; gap: 8px; }
+  button.opt:hover { border-color: var(--muted); }
+  button.opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+  button.opt img { width: 64px; height: 44px; object-fit: cover; border-radius: 5px; display: block; }
+  button.opt.sw img { width: 28px; height: 28px; }
+  button.opt.sw, button.opt.txt { padding: 4px 10px 4px 4px; }
+  button.opt.txt { padding: 6px 12px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stage, .slider { max-width: min(100%, calc(72vh * 1.5)); margin-left: auto; margin-right: auto; display: block; }
+  .stage { position: relative; border-radius: 10px; overflow: hidden; background: var(--panel);
+           border: 1px solid var(--line); user-select: none; touch-action: none; }
+  .stage img { display: block; width: 100%; height: auto; }
+  .stage .after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--pos, 50%)); }
+  .stage .after img { width: 100%; height: 100%; object-fit: cover; }
+  .handle { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px;
+            background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35); transform: translateX(-1px); pointer-events: none; }
+  .handle::after { content: "⟷"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                   background: #fff; color: #111; border-radius: 999px; width: 34px; height: 34px;
+                   display: grid; place-items: center; font-size: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .tag { position: absolute; top: 10px; font-size: 12px; font-weight: 600; letter-spacing: .04em;
+         background: rgba(0,0,0,.6); color: #fff; padding: 3px 8px; border-radius: 4px; pointer-events: none; }
+  .tag.l { left: 10px; } .tag.r { right: 10px; }
+  .slider { width: 100%; margin: 10px auto 0; accent-color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  ol.steps { padding-left: 20px; } ol.steps li { margin-bottom: 6px; }
+  code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--chip);
+         padding: 1px 5px; border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; }
+  footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>SurfaceViz</h1>
+  <p class="lede">Put a new floor into a room photo. SegFormer finds the floor, YOLOv8 keeps the furniture in front, a homography lays the
+    <em>real</em> product swatch down in perspective, and the room's own light is carried over. An optional ComfyUI pass (SD 1.5 inpainting + depth ControlNet) makes it look more photographic.</p>
+  <p class="note">These are real outputs of the pipeline, rendered ahead of time on an Apple M5 laptop. This page runs no models.
+    Code, docs and measurements: <a href="https://github.com/Prathameshh-Patil/SurfaceViz">github.com/Prathameshh-Patil/SurfaceViz</a>.</p>
+
+  <section class="controls" aria-label="Choose what to compare">
+    <div class="row" role="group" aria-label="Room"><span class="label">Room</span><span id="rooms" class="row"></span></div>
+    <div class="row" role="group" aria-label="Swatch"><span class="label">Swatch</span><span id="swatches" class="row"></span></div>
+    <div class="row" role="group" aria-label="Mode"><span class="label">Mode</span><span id="modes" class="row"></span></div>
+  </section>
+
+  <div class="stage" id="stage">
+    <img id="before" alt="Room before">
+    <div class="after"><img id="after" alt="Room after"></div>
+    <div class="handle" aria-hidden="true"></div>
+    <span class="tag l" id="tagL">BEFORE</span><span class="tag r" id="tagR">AFTER</span>
+  </div>
+  <input class="slider" id="slider" type="range" min="0" max="100" value="50" aria-label="Before/after divider position">
+
+  <div class="stats" id="stats" aria-live="polite"></div>
+
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><b>Find the floor.</b> SegFormer-b0 (ADE20K) labels every pixel; the "floor" class is looked up by name in the model config.</li>
+    <li><b>Keep furniture in front.</b> YOLOv8n-seg finds chairs, sofas and tables (COCO has no floor class, so YOLO can't find the floor itself). Their masks are subtracted, then OpenCV cleans the mask.</li>
+    <li><b>Place the product.</b> A trapezoid estimated from the mask gives a homography, and the swatch is tiled across the floor plane with <code>cv2.remap</code>, supersampled to avoid moiré.</li>
+    <li><b>Keep the light.</b> The old floor's lightness (LAB L), blurred inside the mask, becomes a shading map applied to the new texture. Colour channels are untouched.</li>
+    <li><b>Harmonise (optional).</b> A headless ComfyUI workflow, driven from Python over REST + WebSocket, inpaints inside the mask at denoise 0.35 with a depth ControlNet and a custom "Grow &amp; Feather Mask" node.</li>
+  </ol>
+
+  <h2>Measured</h2>
+  <table>
+    <thead><tr><th></th><th>fast</th><th>harmonise</th></tr></thead>
+    <tbody>
+      <tr><td>Time per image (Apple M5, MPS)</td><td>0.27 s median, warm</td><td>35–40 s alone; 68 s median in a busy batch</td></tr>
+      <tr><td>Product colour drift (CIEDE2000, lightness fixed; ≈2 is just noticeable)</td><td>0.29</td><td>1.15</td></tr>
+    </tbody>
+  </table>
+  <p class="lede" style="margin-top:10px">Known limits: one flat floor plane (patterns don't follow walls in corner shots), thin objects like cables get covered, tile size is in pixels rather than centimetres.</p>
+
+  <footer>
+    Room photos: Wikimedia Commons (CC BY / CC BY-SA), see <a href="CREDITS.md">CREDITS.md</a>. Swatches are generated procedurally.
+    Model licences: SegFormer weights are non-commercial (NVIDIA), YOLOv8 is AGPL-3.0. This is a non-commercial demo.
+  </footer>
+</main>
+<script>
+(async function () {
+  const data = await (await fetch("data.json")).json();
+  const nice = s => s.replace(/_/g, " ");
+  const state = { room: data.rooms.includes("kitchen_wood") ? "kitchen_wood" : data.rooms[0],
+                  swatch: "oak_planks", mode: "fast" };
+  const modes = [["mask", "Floor mask"], ["fast", "Fast"], ["harmonise", "Harmonise"]];
+
+  function group(el, items, key, render) {
+    el.innerHTML = "";
+    for (const [value, html, cls] of items) {
+      const b = document.createElement("button");
+      b.className = "opt " + (cls || ""); b.type = "button"; b.innerHTML = html;
+      b.setAttribute("aria-pressed", String(state[key] === value));
+      b.addEventListener("click", () => { state[key] = value; build(); update(); });
+      el.appendChild(b);
+    }
+  }
+  function build() {
+    group(document.getElementById("rooms"),
+      data.rooms.map(r => [r, `<img src="img/${r}__before.jpg" alt="${nice(r)}">`]), "room");
+    group(document.getElementById("swatches"),
+      data.swatches.map(s => [s, `<img src="img/swatch__${s}.jpg" alt="">${nice(s)}`, "sw"]), "swatch");
+    group(document.getElementById("modes"), modes.map(([m, l]) => [m, l, "txt"]), "mode");
+  }
+  function stat(v, label) { return `<div class="stat"><b>${v}</b><span>${label}</span></div>`; }
+  function update() {
+    const { room, swatch, mode } = state;
+    document.getElementById("before").src = `img/${room}__before.jpg`;
+    const after = mode === "mask" ? `img/${room}__mask.jpg` : `img/${room}__${swatch}__${mode}.jpg`;
+    document.getElementById("after").src = after;
+    document.getElementById("after").alt = mode === "mask" ? "Floor mask overlay" : `${nice(room)} with ${nice(swatch)} (${mode})`;
+    document.getElementById("tagR").textContent = mode === "mask" ? "MASK: cyan floor, magenta furniture" : `AFTER: ${nice(swatch)} · ${mode}`;
+    const t = data.timings[`${room}|${swatch}|${mode === "mask" ? "fast" : mode}`] || {};
+    const de = data.de[`${room}|${swatch}`] || {};
+    const html = [];
+    if (de.coverage != null) html.push(stat(de.coverage.toFixed(1) + "%", "of the image is floor"));
+    if (mode !== "mask") {
+      const d = mode === "fast" ? de.fast_de_chroma : de.harm_de_chroma;
+      if (d != null) html.push(stat(d.toFixed(2), "colour drift ΔE00 (chroma)"));
+      if (t.comfyui != null) html.push(stat(t.comfyui.toFixed(1) + " s", "ComfyUI stage (this render)"));
+      if (mode === "fast") html.push(stat("0.27 s", "typical warm time per image"));
+    } else {
+      html.push(stat("SegFormer + YOLOv8", "floor found, furniture subtracted"));
+    }
+    document.getElementById("stats").innerHTML = html.join("");
+  }
+
+  const stage = document.getElementById("stage"), slider = document.getElementById("slider");
+  const setPos = p => { p = Math.max(0, Math.min(100, p)); stage.style.setProperty("--pos", p + "%"); slider.value = p; };
+  slider.addEventListener("input", e => setPos(+e.target.value));
+  let dragging = false;
+  const fromEvent = e => { const r = stage.getBoundingClientRect(); setPos((e.clientX - r.left) / r.width * 100); };
+  stage.addEventListener("pointerdown", e => { dragging = true; stage.setPointerCapture(e.pointerId); fromEvent(e); });
+  stage.addEventListener("pointermove", e => { if (dragging) fromEvent(e); });
+  stage.addEventListener("pointerup", () => { dragging = false; });
+
+  build(); update(); setPos(50);
+})();
+</script>
+</body>
+</html>
