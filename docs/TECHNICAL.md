@@ -1,45 +1,36 @@
-# SurfaceViz: how it works and what to say about it
+# SurfaceViz: technical write-up
 
-Everything here describes the code in this repo as it is. Numbers come from
-`outputs/eval.md` (produced by `scripts/evaluate.py` on my laptop).
+How the system works, why it's built this way, what was measured, and where it falls short.
+Everything describes the code in this repository; numbers come from `outputs/eval.md`
+(`scripts/evaluate.py`) and `docs/WEB_DEMO.md` (browser port checks).
 
 ---
 
-## 1. The 60-second pitch
+## 1. Overview
 
-> SurfaceViz takes a photo of a room and a product swatch, like an oak plank or a tile,
-> and shows the room with that floor installed.
->
-> It works in two stages. First, **find the floor**: a SegFormer model trained on the
-> ADE20K scene dataset labels every pixel, and I keep the "floor" pixels. YOLOv8-seg
-> then finds furniture (chairs, sofas, tables), and I cut those out of the mask so the new
-> floor goes *behind* the furniture. OpenCV morphology cleans up the mask.
->
-> Second, **place the real product**: I estimate the floor plane from the mask's shape,
-> build a homography, and tile the actual swatch across the floor in perspective. Then I
-> copy the room's lighting (sunlight patches, shadows) from the old floor onto the new
-> texture in LAB colour space. This "fast" mode is deterministic and takes about a quarter
-> of a second on my MacBook. Because the real swatch pixels are used, colour and pattern
-> stay faithful. That matters for a retailer.
->
-> Optionally, a "harmonise" mode sends that composite to **ComfyUI running headless**. My
-> Python client uploads the images, queues an API-format workflow, waits on the
-> WebSocket, and downloads the result. The workflow runs an SD 1.5 inpainting model at
-> low denoise (0.35) inside the floor mask, with a **depth ControlNet** so the room's
-> geometry is kept, plus a **custom ComfyUI node** I wrote that grows and feathers the
-> mask. The output looks more photographic while the product stays the same. There's also
-> a text-only "generative" mode for when no swatch exists.
+SurfaceViz takes a photo of a room and a product swatch (an oak plank, a tile) and shows the
+room with that floor installed.
 
-**Say truthfully (resume correction):** YOLOv8 does *not* find the floor. COCO has no
-floor class. SegFormer finds the floor, and YOLOv8 removes the furniture. "Low-VRAM
-settings": I ran it on an Apple M5 with 16 GB *unified* memory (no separate VRAM). I
-know the low-VRAM flags and the memory maths (section 5), but I didn't benchmark on a
-low-VRAM NVIDIA card. Suggested resume line:
+1. **Find the floor.** SegFormer-b0, trained on the ADE20K scene dataset, labels every pixel;
+   the "floor" pixels form the surface mask. YOLOv8-seg then finds furniture (chairs, sofas,
+   tables) and those masks are subtracted, so the new floor goes *behind* the furniture. OpenCV
+   morphology cleans up the result.
+2. **Place the real product.** The floor plane is estimated from the mask's shape, giving a
+   homography, and the actual swatch is tiled across the floor in perspective. The room's
+   lighting (sunlight patches, shadows) is copied from the old floor onto the new texture in
+   LAB colour space. This **fast** mode is deterministic and takes ~0.27 s on an Apple M5.
+   Because the real swatch pixels are used, colour and pattern stay faithful.
+3. **Harmonise (optional).** The composite is sent to **ComfyUI running headless**. A Python
+   client uploads the images, queues an API-format workflow, waits on the WebSocket and
+   downloads the result. The workflow inpaints inside the floor mask at low denoise (0.35)
+   with SD 1.5 inpainting, a **depth ControlNet** to keep the room's geometry, and a **custom
+   ComfyUI node** that grows and feathers the mask. A text-only **generative** mode exists for
+   when there is no swatch.
+4. **In the browser.** The fast mode is also ported to JavaScript with the two models exported
+   to ONNX and run on ONNX Runtime Web, so the live demo needs no server and photos never leave
+   the visitor's device (`docs/WEB_DEMO.md`).
 
-> *SurfaceViz: room floor visualiser. SegFormer (ADE20K) floor segmentation with YOLOv8-seg
-> furniture subtraction, perspective-correct swatch placement with lighting transfer, and
-> an optional ComfyUI harmonisation pass (SD1.5 inpainting + depth ControlNet + custom node)
-> driven headless from Python via the ComfyUI REST/WebSocket API.*
+Hardware used throughout: Apple M5 MacBook, 16 GB unified memory (no discrete GPU / VRAM).
 
 ---
 
@@ -146,13 +137,17 @@ flowchart LR
 | `app.py` | Gradio UI; switches to offline mode if models are cached | The demo |
 | `workflows/surfaceviz_harmonise_api.json` | API-format workflow (what `/prompt` accepts) | Driven by the client |
 | `workflows/surfaceviz_harmonise_ui.json` | Same workflow in canvas format | To open and show it in ComfyUI |
-| `custom_nodes/msi_nodes/__init__.py` | "Grow & Feather Mask (MSI)" node | Avoids a visible seam at the mask edge; shows I can write nodes |
+| `custom_nodes/msi_nodes/__init__.py` | "Grow & Feather Mask (MSI)" custom node | Avoids a visible seam at the mask edge |
 | `scripts/make_swatches.py` | Generates 4 tileable swatches with FFT-filtered noise | No licensing issues; tileable by construction |
 | `scripts/build_demo.py` | Pre-renders every room × swatch | Backup if the live demo fails |
 | `scripts/evaluate.py` | Timings, CIEDE2000 colour difference, coverage → `outputs/eval.md` | Real numbers instead of claims |
 | `scripts/api_to_ui.py` | Rebuilds the UI JSON from the API JSON using `/object_info` | No server endpoint does this conversion |
 | `scripts/fix_checkpoint_keys.py` | Strips a bad `state_dict.` key prefix from a checkpoint | The fix for the hardest bug (Q25) |
 | `scripts/start_comfyui.sh` | Starts ComfyUI on 127.0.0.1:8188 (`COMFY_ARGS` for extra flags) | Repeatable launch |
+| `deploy_assets/web/surfaceviz.js` | JavaScript port of fast mode (ONNX Runtime Web) | Serverless live demo; photos stay on the device |
+| `scripts/export_onnx.py` | Exports SegFormer + YOLOv8 to ONNX and checks them against PyTorch | The browser models must match the Python ones |
+| `scripts/make_static_showcase.py` | Builds the static site (live demo + gallery) | Free hosting as a static Hugging Face Space |
+| `tests/web/webcheck.html` | Runs the browser port and compares it with Python outputs | Measured agreement, not assumed |
 | `tests/` | 23 pytest tests: mask, geometry, blend, custom node, client (mocked HTTP + WS) | Run without models or a GPU |
 | `samples/rooms/CREDITS.md` | Licence + author for each sample photo | Wikimedia Commons CC images need attribution |
 
@@ -193,14 +188,14 @@ generation (used in generative mode).
 - LoRA per product line: fine-tune small adapter weights on photos of one product range
   so generation knows it. Good at scale (section 8), but it needs training data per product.
 - Qwen-Image-Edit-2511 (instruction-based image editing, "replace the floor with this"):
-  powerful, but a ~20B-parameter model. That's too heavy for my laptop, slower, and
+  powerful, but a ~20B-parameter model. That's too heavy for a 16 GB laptop, slower, and
   still not guaranteed exact. A good candidate for the quality-check step or a premium tier.
 
 **Why local models.** Customer room photos are private (they show the inside of homes).
 Local inference means no third-party API sees them, cost is fixed hardware rather than
 per-image fees, and we control versions. Licences (checked during the build):
 **SegFormer weights: NVIDIA Source Code License, "non-commercially… research or
-evaluation purposes only"**. Fine for this demo, *not* for MSI production; it would need
+evaluation purposes only"**. Fine for this demo, *not* for commercial production; it would need
 a permissively licensed segmentation model (verify the licence) or our own model trained on
 in-house room photos. YOLOv8 (**AGPL-3.0**: commercial use needs an Ultralytics licence or
 open-sourcing the service). SD 1.5 inpainting (CreativeML
@@ -354,7 +349,7 @@ Caveat: mean colour says nothing about pattern fidelity; I checked that visually
 
 ---
 
-## 8. How I'd scale it at MSI (thousands of product × room renders, one RTX 5090, 32 GB)
+## 8. Scaling to a product catalogue (thousands of product × room renders on one 32 GB GPU)
 
 1. **Split the work.** Fast mode is CPU-cheap: segment each room **once** and cache the
    mask, quad and shading map (keyed by image hash). Then each product is just geometry +
@@ -378,7 +373,7 @@ Caveat: mean colour says nothing about pattern fidelity; I checked that visually
 
 ---
 
-## 9. 25 likely interview questions
+## 9. Design Q&A
 
 1. **Why not use YOLOv8 to find the floor?** COCO has no floor class. Floors are "stuff",
    not "things". I use SegFormer (ADE20K) for the floor and YOLO to remove furniture.

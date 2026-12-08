@@ -69,6 +69,11 @@ def main():
             timings[f"{e['room']}|{e['swatch']}|{mode}"] = e["timings_s"]
     data = {"rooms": rooms, "swatches": swatches, "timings": timings, "de": delta_e_table()}
     (OUT / "data.json").write_text(json.dumps(data))
+    # live in-browser demo: JS pipeline, ONNX models (scripts/export_onnx.py), onnxruntime-web, swatches
+    shutil.copytree(ROOT / "deploy_assets" / "web", OUT / "web")
+    (OUT / "web" / "swatches").mkdir()
+    for s in swatches:
+        shutil.copy(ROOT / "samples" / "swatches" / f"{s}.png", OUT / "web" / "swatches" / f"{s}.png")
     shutil.copy(ROOT / "samples" / "rooms" / "CREDITS.md", OUT / "CREDITS.md")
     shutil.copy(ROOT / "deploy_assets" / "index.html", OUT / "index.html")
     shutil.copy(ROOT / "deploy_assets" / "README_space.md", OUT / "README.md")

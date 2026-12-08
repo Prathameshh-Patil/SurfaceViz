@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>SurfaceViz web vs Python check</title>
+<script src="/deploy_assets/web/vendor/ort/ort.wasm.min.js"></script>
+<script src="/deploy_assets/web/surfaceviz.js"></script></head>
+<body style="font:14px system-ui;background:#111;color:#eee">
+<h3>Browser port vs Python pipeline (serve the repo root: python -m http.server)</h3>
+<pre id="log">running…</pre>
+<script>
+const rooms = ["duncan", "empty_cord", "empty_corner", "kitchen_sustainable", "kitchen_wood"];
+const img = src => new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = src; });
+const pixels = (i, w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.drawImage(i, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+(async () => {
+  const log = document.getElementById("log"), SV = self.SurfaceVizWeb, results = [];
+  await SV.load("/deploy_assets/web/");
+  const sw = await img("/samples/swatches/oak_planks.png");
+  for (const r of rooms) {
+    const res = await SV.run(await img(`/samples/rooms/${r}.jpg`), sw, { tilePx: 220, rotation: 0, maxSide: 1024 });
+    const { width: w, height: h } = res;
+    const pm = pixels(await img(`/outputs/webcheck/${r}__py_mask.png`), w, h);
+    const po = pixels(await img(`/outputs/webcheck/${r}__py_out.png`), w, h);
+    let inter = 0, uni = 0, diff = 0, n = 0;
+    for (let i = 0; i < w * h; i++) {
+      const a = res.mask[i] === 1, b = pm[i * 4] > 127;
+      if (a && b) inter++; if (a || b) uni++;
+      if (a && b) { for (let c = 0; c < 3; c++) diff += Math.abs(res.output.data[i * 4 + c] - po[i * 4 + c]); n += 3; }
+    }
+    results.push({ room: r, size: `${w}x${h}`, mask_iou: +(inter / uni).toFixed(4),
+                   mean_abs_rgb_diff_in_floor: +(diff / n).toFixed(2), coverage: +res.coverage.toFixed(4),
+                   detections: res.detections.length, timings: res.timings });
+    log.textContent = JSON.stringify(results, null, 1);
+  }
+  window.__webcheck = results;
+})().catch(e => { document.getElementById("log").textContent = "ERROR " + e.stack; window.__webcheck = { error: String(e) }; });
+</script></body></html>
